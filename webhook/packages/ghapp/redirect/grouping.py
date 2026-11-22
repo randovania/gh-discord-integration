@@ -236,13 +236,45 @@ def _release_update(args: dict, owner: str, author: dict) -> Update | None:
     return Update(footer=footer, fresh=embed if recent else None, replace=replace, **defaults)
 
 
+def _issue_edit_update(args: dict, owner: str, author: dict) -> Update | None:
+    """Edits to an issue update its message (the "opened" one, or an earlier "edited" one) in place.
+
+    Only when there is no such message in the window does an edit post, as "Issue edited".
+    """
+    issue = args.get("issue") or {}
+    if "number" not in issue:
+        return None
+    repo = args.get("repository", {}).get("name", "?")
+    n, title = issue["number"], issue.get("title", "?")
+    footer = f"{owner}/{repo}#{n}"  # same key the "opened" message carries
+    embed = {
+        "color": _COLOR_BLUE,
+        "author": author,
+        "title": f"[{repo}] Issue edited: #{n} {title}",
+        "url": issue.get("html_url", ""),
+    }
+    changes = args.get("changes") or {}
+    kwargs = {}
+    if "title" in changes:
+        kwargs["pr_title"] = (n, title)
+    if "body" in changes:
+        before = (changes["body"].get("from") or "")[:300]
+        kwargs["replace"] = {"description": (before, (issue.get("body") or "")[:300])}
+    return Update(
+        footer=footer, fresh=embed, reviewers=[], pushes=0, line=None, state=None, opened=None, **kwargs
+    )
+
+
 def build_update(event: str, args: dict, owner: str, author: dict) -> Update | None:
     """The grouped contribution of this event, or None if the event isn't grouped."""
     if event == "release":
         return _release_update(args, owner, author)
 
-    pr = args.get("pull_request") or {}
     action = args.get("action")
+    if event == "issues" and action == "edited":
+        return _issue_edit_update(args, owner, author)
+
+    pr = args.get("pull_request") or {}
     if not pr or "number" not in pr:
         return None
 

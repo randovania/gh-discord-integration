@@ -429,3 +429,48 @@ def test_stale_body_edit_is_ignored(discord):
     send(discord, pr_event("opened", pr={"body": "C"}))
     send(discord, pr_event("edited", pr={"body": "B"}, changes={"body": {"from": "A"}}))
     assert discord.embeds(CHANNEL)[0]["description"] == "C"
+
+
+# ---------------------------------------------------------------------------
+# Issue edits
+# ---------------------------------------------------------------------------
+
+
+def issue_edited(title: str = "Crash", body: str = "b", changes: dict | None = None) -> tuple[str, dict]:
+    return "issues", {
+        "action": "edited",
+        "issue": {"number": 7, "title": title, "body": body, "html_url": "u"},
+        "repository": {"name": "mercury"},
+        "changes": changes or {},
+    }
+
+
+def post_issue_opened(discord, title: str = "Crash", body: str = "b") -> None:
+    discord.post(
+        CHANNEL,
+        {
+            "color": grouping._COLOR_GREEN,
+            "title": f"[mercury] Issue opened: #7 {title}",
+            "description": body,
+            "footer": {"text": "randovania/mercury#7"},
+        },
+    )
+
+
+def test_issue_edits_update_the_opened_message(discord):
+    post_issue_opened(discord, "Crsh", "a")
+    send(discord, issue_edited("Crash", "a", changes={"title": {"from": "Crsh"}}))
+    send(discord, issue_edited("Crash", "b", changes={"body": {"from": "a"}}))
+
+    [embed] = discord.embeds(CHANNEL)
+    assert embed["title"] == "[mercury] Issue opened: #7 Crash"
+    assert embed["description"] == "b"
+
+
+def test_issue_edits_without_opened_message_become_one_message(discord):
+    send(discord, issue_edited("Crsh", changes={"body": {"from": "a"}}))
+    send(discord, issue_edited("Crash", changes={"title": {"from": "Crsh"}}))
+    send(discord, issue_edited("Crash!", changes={"title": {"from": "Crash"}}))
+
+    [embed] = discord.embeds(CHANNEL)
+    assert embed["title"] == "[mercury] Issue edited: #7 Crash!"
